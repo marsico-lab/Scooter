@@ -1,0 +1,2 @@
+# command to create minimal environment necessary for training
+mamba create -n translation cudatoolkit=11.7.0 cudnn=8.2.1.32 keras=2.6.0 keras-tuner=1.1.0 matplotlib numpy=1.19.5 pandas=1.4.2 scikit-learn=1.1.1 scipy=1.8.1 tensorflow=2.6.2

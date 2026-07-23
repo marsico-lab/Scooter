@@ -1,3 +1,0 @@
-Runs/ScUTR_cds+no_hp_search+mouse_1
-pearson cc,p-value,mean squared error 
-0.16155310081686156,1.516388933948283e-06,[0.7389400601387024, 0.7100613713264465]

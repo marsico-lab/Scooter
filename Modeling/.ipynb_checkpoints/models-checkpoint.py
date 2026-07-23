@@ -15,7 +15,7 @@ np.random.seed(1234)
 
 
 ####################################################################################################
-############### Framepool Model (code taken from https://github.com/Karollus/5UTR) #################
+############### Framepool Model (code adapted from https://github.com/Karollus/5UTR) ###############
 ####################################################################################################
 
 # Layer which slices input tensor into three tensors, one for each frame w.r.t. the canonical start
@@ -246,7 +246,6 @@ class Scooter():
         """
         We have a defined output head and concatenate different branches to it
         """
-        #one more as experiment for val loss decreasing but train loss not
         no_dense_layers = 1
         dropout_rate = 0.2
         no_neurons = 32
@@ -301,11 +300,12 @@ class Scooter():
             inputs.append(inp)
             branches.append(branch)
             
-        if self.linear_features is not None:
+        if self.linear_features>0:
             inp = Input(shape=(self.linear_features),dtype='float32')
             branch = Dropout(0.0)(inp)
             inputs.append(inp)
             branches.append(branch)
+        
         
         predict = branches[0]
         
@@ -317,7 +317,6 @@ class Scooter():
             predict = Dense(no_neurons, activation="relu")(predict)
             predict = Dropout(dropout_rate)(predict)
         
-        # for polyseq: no bias initialization, and higher learning rate
         output = Dense(1,activation="linear")(predict)
             
         model = tf.keras.Model(inputs=inputs, outputs=output, name="ScUTR")

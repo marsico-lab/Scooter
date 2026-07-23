@@ -31,7 +31,6 @@ np.set_printoptions(suppress=True)
 pd.set_option('display.float_format', lambda x: '%.3f' % x)
 
 # custom scripts
-
 import utils
 import models
 
@@ -41,10 +40,11 @@ print("Imports done, loading data...")
 parser = argparse.ArgumentParser(description="Training of translation models.")
 
 parser.add_argument("--model_type", type=str, help="Which type of input combination is being ran. Options: utr5,utr5+utr5_struct,..")
-parser.add_argument("--model_name", type=str, help="Which model is being trained. Options: ScUTR, TranslateLLM, Framepool")
+parser.add_argument("--model_name", type=str, help="Which model is being trained. Options: Scooter")
 parser.add_argument("--no_epochs", type=int, help="How many training epochs",default=1000)
 parser.add_argument("--test_fold", type=int, help="Which fold should be held out for testing. Test fold +1 will be used as a validation set")
 parser.add_argument("--prefix", type=str, help="String to add to model directory as an additional identifier",default="")
+parser.add_argument("--linear_features", nargs="+", help="If not empty, add those features to the dense layers",default = [], required=False)
 
 args = parser.parse_args()
 
@@ -52,37 +52,42 @@ MODEL_TYPE = args.model_type
 MODEL_NAME = args.model_name
 EPOCHS = args.no_epochs
 TEST_FOLD = args.test_fold
+LINEAR_FEATURES = args.linear_features
 
 BATCH_SIZE = 64
 
 # apply scaling to ribosome load
 SCALING = True
 
-train_hyperparams=False if "no_hp_search" in MODEL_TYPE.split("+") else True
+DIRNAME = "Runs/"+MODEL_NAME+"_"+MODEL_TYPE+args.prefix+str(args.linear_features)+"_"+str(TEST_FOLD)
 
-DIRNAME = "Runs/"+MODEL_NAME+"_"+MODEL_TYPE+args.prefix+"_"+str(TEST_FOLD)
+# Shortcuts for m6A-based features
+if args.linear_features==["cds_m6A_bins"]:
+    LINEAR_FEATURES=["CDS_1","CDS_2","CDS_3","CDS_4","CDS_5","CDS_6","CDS_7","CDS_8","CDS_9","CDS_10"]
+elif args.linear_features==["m6A_bins"]:
+    LINEAR_FEATURES=["5'UTR_1","5'UTR_2","5'UTR_3","5'UTR_4","5'UTR_5",
+                    "CDS_1","CDS_2","CDS_3","CDS_4","CDS_5","CDS_6","CDS_7","CDS_8","CDS_9","CDS_10",
+                    "3'UTR_1","3'UTR_2","3'UTR_3","3'UTR_4","3'UTR_5","3'UTR_6","3'UTR_7","3'UTR_8","3'UTR_9","3'UTR_10"]
+elif args.linear_features==["[]"]:
+    LINEAR_FEATURES=[]
 
-DATAPATH = "../Data/HEK293TTLLM.pkl"
+# The dataset with m6A has a bit less genes.
+# Use the other one when training without it for perfect reproducibility
+if LINEAR_FEATURES==[]:
+    DATAPATH = "../BigFiles/HEK293TTLLM.pkl"
+else:
+    DATAPATH = "../BigFiles/HEKTLLM_m6A_signal.pkl"
 
 # train on mESC dataset instead
 if "mouse" in MODEL_TYPE.split("+"):
-    DATAPATH = "../Data/mESCTESHAPE.pkl"
+    DATAPATH = "../BigFiles/mESCTESHAPE.pkl"
     
 print(DIRNAME)
-
 
 print("Loading data... ",DATAPATH)
 
 with open(Path(DATAPATH), 'rb') as handle:
     data = pickle.load(handle)
-
-    
-def get_nan_ratio(signal):
-    nans = 0
-    for base in signal:
-        if np.isnan(base):
-            nans+=1
-    return nans/len(signal)
 
 
 print("Amount of data points: ",len(data))
@@ -114,7 +119,6 @@ if SCALING:
     train_rl = np.array(train_set["unscaled_rl"].tolist()).reshape(-1,1)
     val_rl = np.array(val_set["unscaled_rl"].tolist()).reshape(-1,1)
 
-    # We keep fold 1 as test set and scale the data
     scaler = StandardScaler()
     scaler.fit(train_rl)
     
@@ -127,11 +131,9 @@ if SCALING:
     test_set["rl"]=test_rl.ravel().tolist()
     
 # Create model and encoding function depending on model type
-
 out_encoding_fn = utils.DataFrameExtractor("rl", method="direct")
 
 # Infer configuration from model type string
-
 utr5=True if "utr5" in MODEL_TYPE.split("+") else False
 utr3=True if "utr3" in MODEL_TYPE.split("+") else False
 cds=True if "cds" in MODEL_TYPE.split("+") else False
@@ -140,8 +142,6 @@ utr5_struct=True if "utr5_struct" in MODEL_TYPE.split("+") else False
 utr3_struct=True if "utr3_struct" in MODEL_TYPE.split("+") else False
 utr3andcds=True if "utr3andcds" in MODEL_TYPE.split("+") else False
 cds_struct=True if "cds_struct" in MODEL_TYPE.split("+") else False
-m6A=False
-m6A_signal=True if "m6A" in MODEL_TYPE.split("+") else False
 utr5_input_size=4
 utr3_input_size=4
 if "utr55hot" in MODEL_TYPE.split("+"):
@@ -152,12 +152,7 @@ if "utr55hotDMS" in MODEL_TYPE.split("+"):
     utr5_input_size=6 
 if "utr35hotDMS" in MODEL_TYPE.split("+"):
     utr3_input_size=6
-if m6A_signal:
-    utr5_input_size+=1
-    utr3_input_size+=1
 min_len=None
-utr5_linear_features=True if "utr5_linear_features" in MODEL_TYPE.split("+") else False
-utr3_linear_features=True if "utr3_linear_features" in MODEL_TYPE.split("+") else False
 zero_padding=False if "tllm" in MODEL_NAME else True
 truncate=True if "Optimus" in MODEL_NAME else False
 double_truncate = True if "Small" in MODEL_NAME else False
@@ -172,16 +167,13 @@ print("utr5_struct: ",utr5_struct)
 print("utr3_struct: ",utr3_struct)
 print("utr3andcds: ",utr3andcds)
 print("cds_struct: ",cds_struct)
-print("m6A: ",m6A)
-print("m6A signal: ",m6A_signal)
 print("utr5_input_size: ",utr5_input_size)
 print("utr3_input_size: ",utr3_input_size)
-print("utr5_linear_features: ",utr5_linear_features)
-print("utr3_linear_features: ",utr3_linear_features)
 print("zero padding: ",zero_padding)
 print("truncate: ",truncate)
 print("double_truncate: ",double_truncate)
-print("Hyperparameter training: ",train_hyperparams)
+print("linear_features: ",LINEAR_FEATURES)
+
 print("............................")
 
 
@@ -192,17 +184,14 @@ one_hot_fn = utils.OneHotEncoder(utr5=utr5,
                            utr5_struct=utr5_struct,
                            utr3_struct=utr3_struct,
                            cds_struct=cds_struct,
-                           m6A=m6A,
                            min_len=None,
                             utr5_input_size=utr5_input_size,
                             utr3_input_size=utr3_input_size,
-                            utr5_linear_features=utr5_linear_features,
-                            utr3_linear_features=utr3_linear_features,
                             zero_padding=zero_padding,
                             truncate=truncate,
-                            cross_attention_experiment=double_truncate)
-                            #m6A_signal=m6A_signal,
-                            #entire_cds=entire_cds)
+                            cross_attention_experiment=double_truncate,
+                            linear_features=LINEAR_FEATURES,
+                            entire_cds=entire_cds)
 
 
 train_generator = utils.DataSequence(train_set, encoding_functions=[one_hot_fn], 
@@ -216,14 +205,7 @@ if not os.path.isdir(DIRNAME):
     os.mkdir(DIRNAME)
 
 
-linear_input_size = None
-if utr5_linear_features and utr3_linear_features:
-    linear_input_size=14
-elif utr5_linear_features or utr3_linear_features:
-    linear_input_size=7
-
-
-if MODEL_NAME=="ScUTR":
+if MODEL_NAME=="Scooter":
     best_model = models.Scooter(utr5=utr5,
                         utr3=utr3,
                         utr3andcds=utr3andcds,
@@ -233,9 +215,10 @@ if MODEL_NAME=="ScUTR":
                         cds_struct=cds_struct,
                         utr5_input_size=utr5_input_size,
                         utr3_input_size=utr3_input_size,
-                        m6A=m6A,
                         skip_connections=None,
-                        linear_features= linear_input_size).build()
+                        linear_features= len(LINEAR_FEATURES)).build()
+    
+    print(best_model.summary())
 
 history = best_model.fit(train_generator, validation_data = val_generator, epochs=EPOCHS, callbacks=[early_stopping_cb],verbose=2)
 
