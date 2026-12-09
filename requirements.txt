@@ -1,4 +1,4 @@
-name: translation_cluster
+name: scooter
 channels:
   - conda-forge
   - bioconda
