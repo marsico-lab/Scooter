@@ -33,9 +33,9 @@ conda activate scooter
 
 The raw datasets are not included in this repository.
 
-1. Download the **BigFiles** directory from the Zenodo archive https://doi.org/10.5281/zenodo.21515426. 
-2. Place the directory in the project root.
-3. Run the preprocessing notebooks in the `Data/` directory (m6A processing needs to be run after HEK processing).
+1. Download the **BigFiles** directory from the Zenodo archive [https://doi.org/10.5281/zenodo.21515426](https://doi.org/10.5281/zenodo.24939978).
+3. Place the directory in the project root.
+4. Run the preprocessing notebooks in the `Data/` directory (m6A processing needs to be run after HEK processing).
 
 ---
 
